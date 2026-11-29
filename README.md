@@ -112,6 +112,8 @@ L'applicazione per dispositivi mobili è per ora disponibile solo per **Android*
 | 🔗 | Link di condivisione temporanei | ✅ |
 | 🚪 | Accesso da fuori casa | ✅ |
 | 📸 | Importazione da Google Foto | ✅ |
+| 📄 | Gestore documenti integrato (Word, Excel, PDF) | ✅ |
+| 🔔 | Notifiche di upload/download completati o falliti in background | ✅ |
 | 🍎 | Versione per dispositivi iOS | ❌ |
 | 🗑️ | Cancellazione automatica di foto e video su Google Foto | ❌ |
 
@@ -158,6 +160,20 @@ Per raggiungere il server anche fuori dalla rete domestica si può:
 ### 📸 Importazione da Google Foto
 
 Si può collegare il proprio account Google per trasferire le foto salvate su Google nel proprio spazio cloud privato.
+
+### 📄 Gestore documenti integrato
+
+Aprendo dalla scheda **File** un documento Word (`.docx`), Excel (`.xlsx`) o PDF, l'app lo apre con un editor o visualizzatore scritto **completamente da zero**: nessuna libreria di terze parti per il formato del documento, solo `archive` e `xml` usati come semplici codec di basso livello (zip e XML), mai come logica di modello o di modifica.
+
+- **Word:** lettura e modifica del testo, delle caselle di testo, delle forme e delle note a piè di pagina.
+- **Excel:** lettura e modifica delle celle, con supporto alle formule.
+- **PDF:** visualizzazione fedele (incluso il testo con font incorporati/subsettati, tramite le CMap `/ToUnicode` e le larghezze reali dei glyph) più annotazioni — nota, evidenziatore e testo libero — salvate nel file originale con un aggiornamento incrementale, lo stesso meccanismo usato da Acrobat.
+
+Al salvataggio il file modificato viene automaticamente ricaricato sul PC, sovrascrivendo l'originale.
+
+### 🔔 Notifiche di upload e download in background
+
+Quando l'app è in background, un upload o un download concluso (con successo o fallito) genera una notifica di sistema; se invece l'app è in primo piano e la schermata **Trasferimenti** è già visibile, si aggiorna da sola senza bisogno di notificarlo due volte. Un servizio in primo piano separato mostra invece l'avanzamento continuo durante un trasferimento.
 
 ---
 
@@ -265,14 +281,17 @@ flutter pub get && flutter build apk --debug
 lib/
 ├─ main.dart                      avvio, tema, scelta schermata iniziale
 ├─ core/                          logica senza interfaccia (riusabile, testabile)
-│  ├─ api/        fireshare_client.dart, pairing_payload.dart
-│  ├─ storage/    connection_manager.dart
-│  ├─ transfer/   upload_queue.dart, background_keeper.dart
-│  ├─ backup/     auto_backup.dart
-│  ├─ util/       format.dart
-│  └─ ui/         app_logo_title.dart
+│  ├─ api/            fireshare_client.dart, pairing_payload.dart
+│  ├─ app/            app_lifecycle.dart (primo piano/background, per le notifiche)
+│  ├─ storage/        connection_manager.dart
+│  ├─ transfer/       upload_queue.dart, background_keeper.dart
+│  ├─ backup/         auto_backup.dart
+│  ├─ notifications/  notification_service.dart
+│  ├─ docs/           motore documenti scritto da zero: docx/, xlsx/, pdf/
+│  ├─ util/           format.dart
+│  └─ ui/             app_logo_title.dart
 └─ features/                      una cartella per funzione, con le sue schermate
-   home · pairing · files · photos · backup · transfers · settings · splash
+   home · pairing · files · photos · backup · transfers · settings · splash · docs
 ```
 
 `core/` non conosce l'interfaccia grafica, mentre `features/` sì. Le schermate non parlano mai direttamente con la rete: usano `ConnectionManager.instance.client` o `UploadQueue`, che comunicano al posto loro. In questo modo il codice è riutilizzabile e la grafica si può cambiare senza toccare i protocolli di rete.
@@ -396,6 +415,8 @@ Prefisso `/api/v1`. «Auth» indica che serve l'intestazione `Authorization: Bea
 | `flutter_background_service` | servizio in primo piano | tiene vivi gli upload |
 | `workmanager` | backup periodico | usa il WorkManager di Android (sopravvive al riavvio) |
 | `connectivity_plus` | sapere se si è su Wi-Fi | serve per «solo Wi-Fi» |
+| `archive` | decompressione/compressione zip | usato **solo** come codec di basso livello per il motore documenti scritto da zero (DOCX/XLSX sono in realtà archivi zip) |
+| `xml` | lettura/scrittura XML | usato **solo** come codec di basso livello per il motore documenti scritto da zero (DOCX/XLSX sono XML), mai come logica di modello o di modifica |
 
 ### Go
 

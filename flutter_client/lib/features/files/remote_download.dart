@@ -5,7 +5,10 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/api/fireshare_client.dart';
+import '../../core/app/app_lifecycle.dart';
+import '../../core/notifications/notification_service.dart';
 import '../../core/storage/connection_manager.dart';
+import '../../core/transfer/background_keeper.dart';
 
 /// Scarica un file del PC in una cartella temporanea (con ripresa e barra di
 /// avanzamento) e restituisce il percorso locale, oppure `null` se annullato o fallito.
@@ -52,6 +55,9 @@ Future<File?> downloadRemoteToTemp(
       ],
     ),
   );
+  // Tiene vivo il processo se l'app va in background durante il download,
+  // con lo stesso servizio in primo piano usato per gli upload.
+  await BackgroundKeeper.start();
   try {
     await ConnectionManager.instance.client.download(
       path,
@@ -60,15 +66,23 @@ Future<File?> downloadRemoteToTemp(
       onProgress: (got, total) => progress.value = total > 0 ? got / total : null,
     );
     await part.rename(dest.path);
+    if (AppLifecycle.instance.isBackground) {
+      await NotificationService.instance.downloadDone(name);
+    }
     return dest;
   } on ApiException catch (err) {
     if (err.code != 'cancelled') {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(err.message)));
+      if (AppLifecycle.instance.isBackground) {
+        await NotificationService.instance.downloadFailed(name, err.message);
+      } else {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(err.message)));
+      }
     }
     return null;
   } finally {
+    await BackgroundKeeper.stop();
     navigator.pop();
   }
 }

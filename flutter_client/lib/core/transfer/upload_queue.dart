@@ -10,6 +10,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import '../api/fireshare_client.dart';
+import '../app/app_lifecycle.dart';
+import '../notifications/notification_service.dart';
 import '../storage/connection_manager.dart';
 import 'background_keeper.dart';
 
@@ -131,6 +133,12 @@ class UploadQueue extends ChangeNotifier {
   Timer? _saveTimer;
   bool _running = false;
   DateTime _lastNotif = DateTime.fromMillisecondsSinceEpoch(0);
+
+  // Conteggio del giro di coda in corso, per la notifica di riepilogo a fine
+  // batch (una sola, non una per file: il backup automatico può caricarne
+  // centinaia in un colpo solo).
+  int _batchOk = 0;
+  int _batchFailed = 0;
 
   List<UploadTask> get tasks => List.unmodifiable(_tasks);
   int get pendingCount =>
@@ -306,6 +314,10 @@ class UploadQueue extends ChangeNotifier {
   void kick() {
     if (_running || !ConnectionManager.instance.isPaired) return;
     if (!_tasks.any((t) => t.state == TaskState.queued)) return;
+    // nuovo giro di coda "dall'esterno" (non una ripresa interna): si riparte
+    // da un riepilogo pulito per la notifica di fine batch
+    _batchOk = 0;
+    _batchFailed = 0;
     unawaited(_run());
   }
 
@@ -330,8 +342,24 @@ class UploadQueue extends ChangeNotifier {
     // proprio "possesso" del servizio prima che questo lo rilasci)
     if (ConnectionManager.instance.isPaired && _tasks.any((t) => t.state == TaskState.queued)) {
       unawaited(_run());
+    } else {
+      await _publishBatchSummary();
     }
     await BackgroundKeeper.stop();
+  }
+
+  /// Notifica di sistema a fine batch (solo se l'app è in background: in
+  /// primo piano basta già la lista in TransfersPage). Un riepilogo solo,
+  /// non un avviso per ciascun file.
+  Future<void> _publishBatchSummary() async {
+    final ok = _batchOk;
+    final failed = _batchFailed;
+    _batchOk = 0;
+    _batchFailed = 0;
+    if (AppLifecycle.instance.isBackground) {
+      if (failed > 0) await NotificationService.instance.uploadBatchFailed(failed);
+      if (ok > 0) await NotificationService.instance.uploadBatchDone(ok);
+    }
   }
 
   void _publishNotification(UploadTask t) {
@@ -367,6 +395,7 @@ class UploadQueue extends ChangeNotifier {
         t.sent = t.size;
         t.error = null;
         t.phase = '';
+        _batchOk++;
         if (t.deleteSource && t.path != null) {
           try {
             await File(t.path!).delete();
@@ -440,6 +469,7 @@ class UploadQueue extends ChangeNotifier {
     t.error = message;
     t.phase = '';
     _cancelRequested.remove(t.id);
+    _batchFailed++;
     _changed(immediate: true);
   }
 

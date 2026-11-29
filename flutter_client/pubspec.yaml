@@ -2,7 +2,7 @@ name: flutter_client
 description: "FireShare: il tuo PC come spazio cloud personale, con trasferimento di foto e file dal telefono."
 publish_to: 'none'
 
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -43,6 +43,14 @@ dependencies:
   # backup automatico: controlli periodici in background e rete (Wi-Fi / dati)
   workmanager: ^0.5.2
   connectivity_plus: ^5.0.2
+
+  # notifiche "evento concluso" (upload/download completati o falliti) quando l'app è in background
+  flutter_local_notifications: ^17.2.3
+
+  # gestore documenti: .docx/.xlsx sono zip+xml, li leggiamo/scriviamo noi stessi
+  # (archive/xml sono solo codec generici, nessuna logica di documento)
+  archive: ^3.6.1
+  xml: ^6.5.0
 
 dev_dependencies:
   flutter_test:

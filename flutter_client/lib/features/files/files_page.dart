@@ -1,15 +1,20 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/api/fireshare_client.dart';
 import '../../core/storage/connection_manager.dart';
 import '../../core/transfer/upload_queue.dart';
 import '../../core/util/format.dart';
+import '../docs/docx_editor_page.dart';
+import '../docs/pdf_viewer_page.dart';
+import '../docs/xlsx_editor_page.dart';
 import 'remote_download.dart';
 import 'share_dialog.dart';
 import 'shares_page.dart';
@@ -176,13 +181,63 @@ class _FilesPageState extends State<FilesPage> {
   Future<File?> _download(RemoteEntry e) =>
       downloadRemoteToTemp(context, path: e.path, name: e.name, size: e.size);
 
+  static const _kEditableExtensions = ['.docx', '.xlsx', '.pdf'];
+
   Future<void> _openFile(RemoteEntry e) async {
+    final ext = p.extension(e.name).toLowerCase();
+    if (_kEditableExtensions.contains(ext)) {
+      await _openInEditor(e, ext);
+      return;
+    }
     final f = await _download(e);
     if (f == null) return;
     final r = await OpenFilex.open(f.path);
     if (r.type != ResultType.done) {
       _snack('Nessuna app per aprire questo file: usa «Condividi / salva».');
     }
+  }
+
+  /// Apre docx/xlsx/pdf nel nostro editor/visualizzatore artigianale
+  /// invece che passare a un'app esterna: scarica il file, lo passa alla
+  /// pagina giusta e, se l'utente salva, lo rimette in coda di upload
+  /// verso la stessa cartella con lo stesso nome (sovrascrivendolo).
+  Future<void> _openInEditor(RemoteEntry e, String ext) async {
+    final f = await _download(e);
+    if (f == null) return;
+    final bytes = await f.readAsBytes();
+    if (!mounted) return;
+
+    Widget page;
+    if (ext == '.docx') {
+      page = DocxEditorPage(initialBytes: bytes, fileName: e.name, onSave: (b) => _saveEditedBytes(e, b));
+    } else if (ext == '.xlsx') {
+      page = XlsxEditorPage(initialBytes: bytes, fileName: e.name, onSave: (b) => _saveEditedBytes(e, b));
+    } else {
+      page = PdfViewerPage(initialBytes: bytes, fileName: e.name, onSave: (b) => _saveEditedBytes(e, b));
+    }
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
+  String _dirOf(String path) {
+    final i = path.lastIndexOf('/');
+    return i < 0 ? '' : path.substring(0, i);
+  }
+
+  /// Scrive i byte salvati in un file temporaneo e li rimette in coda di
+  /// upload verso la cartella e il nome originali (li sovrascrive): la
+  /// stessa coda persistente già usata per i caricamenti manuali, così
+  /// riprende anche se l'app viene chiusa a metà.
+  Future<void> _saveEditedBytes(RemoteEntry e, Uint8List bytes) async {
+    final tmp = await getTemporaryDirectory();
+    final dir = Directory(p.join(tmp.path, 'edits', e.path.hashCode.toRadixString(16)));
+    await dir.create(recursive: true);
+    final file = File(p.join(dir.path, e.name));
+    await file.writeAsBytes(bytes, flush: true);
+    await UploadQueue.instance.enqueueFiles(
+      [(path: file.path, name: e.name, clientKey: null as String?, deleteSource: true)],
+      dir: _dirOf(e.path),
+    );
+    _snack('Salvataggio in coda: segui l\'avanzamento in «Trasferimenti».');
   }
 
   Future<void> _shareFile(RemoteEntry e) async {
