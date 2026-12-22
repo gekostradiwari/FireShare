@@ -2,7 +2,7 @@ name: flutter_client
 description: "FireShare: il tuo PC come spazio cloud personale, con trasferimento di foto e file dal telefono."
 publish_to: 'none'
 
-version: 0.3.0+3
+version: 0.3.1+4
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

@@ -236,6 +236,7 @@ class _FilesPageState extends State<FilesPage> {
     await UploadQueue.instance.enqueueFiles(
       [(path: file.path, name: e.name, clientKey: null as String?, deleteSource: true)],
       dir: _dirOf(e.path),
+      overwrite: true,
     );
     _snack('Salvataggio in coda: segui l\'avanzamento in «Trasferimenti».');
   }

@@ -36,6 +36,7 @@ class UploadTask {
     this.serverId,
     this.modifiedAt,
     this.deleteSource = false,
+    this.overwrite = false,
     this.state = TaskState.queued,
     this.error,
     this.remotePath,
@@ -54,6 +55,7 @@ class UploadTask {
         serverId: j['serverId'] as String?,
         modifiedAt: DateTime.tryParse(j['modifiedAt'] as String? ?? ''),
         deleteSource: j['deleteSource'] as bool? ?? false,
+        overwrite: j['overwrite'] as bool? ?? false,
         state: TaskState.values.firstWhere(
           (s) => s.name == j['state'],
           orElse: () => TaskState.queued,
@@ -82,6 +84,14 @@ class UploadTask {
   /// Se vero, [path] è un file temporaneo da cancellare a upload concluso.
   final bool deleteSource;
 
+  /// Se vero, il server sovrascrive un file già esistente con lo stesso nome
+  /// nella cartella di destinazione invece di riservarne uno libero
+  /// ("nome (1).ext"): usato quando il client sta rimettendo in coda un file
+  /// che sa già di aver caricato in quella posizione esatta (es. modifiche
+  /// salvate da un editor), non per upload nuovi che possono coincidere nel
+  /// nome per puro caso.
+  final bool overwrite;
+
   TaskState state;
   String? error;
   String? remotePath;
@@ -102,6 +112,7 @@ class UploadTask {
         'serverId': serverId,
         'modifiedAt': modifiedAt?.toIso8601String(),
         'deleteSource': deleteSource,
+        'overwrite': overwrite,
         'state': state.name,
         'error': error,
         'remotePath': remotePath,
@@ -207,6 +218,7 @@ class UploadQueue extends ChangeNotifier {
   Future<void> enqueueFiles(
     List<({String path, String name, String? clientKey, bool deleteSource})> files, {
     required String dir,
+    bool overwrite = false,
   }) async {
     for (final f in files) {
       final id = _newId();
@@ -217,6 +229,7 @@ class UploadQueue extends ChangeNotifier {
         clientKey: f.clientKey ?? 'f:$id',
         path: f.path,
         deleteSource: f.deleteSource,
+        overwrite: overwrite,
       ));
     }
     _changed(immediate: true);
@@ -527,6 +540,7 @@ class UploadQueue extends ChangeNotifier {
         sha256Hex: t.sha256!,
         clientKey: t.clientKey,
         modifiedAt: t.modifiedAt,
+        overwrite: t.overwrite,
       );
       t.serverId = st.id;
       if (st.complete) {

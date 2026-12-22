@@ -524,6 +524,7 @@ class FireShareClient {
     required String sha256Hex,
     required String clientKey,
     DateTime? modifiedAt,
+    bool overwrite = false,
   }) async {
     final j = await _json('POST', '/api/v1/uploads', body: {
       'name': name,
@@ -532,6 +533,7 @@ class FireShareClient {
       'sha256': sha256Hex,
       'clientKey': clientKey,
       if (modifiedAt != null) 'modifiedAt': modifiedAt.toUtc().toIso8601String(),
+      'overwrite': overwrite,
     }) as Map<String, dynamic>;
     return UploadStatus.fromJson(j);
   }
